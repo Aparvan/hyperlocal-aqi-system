@@ -46,6 +46,10 @@
                     <span class="w-label">Inversion BLH</span>
                     <span class="w-val highlight-warn" id="weatherBLH">-- m</span>
                 </div>
+                <div class="weather-item live-toggle-box">
+                    <span class="live-pill" id="livePillIndicator">🟢 LIVE CPCB FEED</span>
+                    <button class="mode-btn" id="stationModeBtn" title="Toggle between real-time live data and simulation mode">Mode: Live</button>
+                </div>
             </div>
 
             <!-- View Switcher Tabs -->
@@ -55,6 +59,7 @@
                 <button class="nav-tab" data-tab="route-view">Cleanest Route</button>
                 <button class="nav-tab" data-tab="warroom-view">Multi-Agent War Room</button>
                 <button class="nav-tab" data-tab="benchmarks-view">Benchmarks & PINN</button>
+                <button class="nav-tab" data-tab="dataset-view">📊 Dataset Explorer</button>
                 <button class="nav-tab" data-tab="architecture-view">V.E.T.S Framework</button>
             </div>
         </header>
@@ -506,7 +511,92 @@
                 </div>
             </section>
 
-            <!-- TAB 6: V.E.T.S ARCHITECTURE -->
+            <!-- TAB 6: DATASET & PERSISTENCE EXPLORER -->
+            <section id="dataset-view" class="tab-pane">
+                <div class="content-container">
+                    <div class="page-hero">
+                        <h2>📊 Spatiotemporal Dataset & SQLite Audit Explorer</h2>
+                        <p>Directly inspect the 2,592 ground-truth training records, 12 official Delhi-NCR monitoring stations, and SQLite database audit logs.</p>
+                    </div>
+
+                    <!-- Dataset KPI Overview -->
+                    <div class="dataset-kpi-grid">
+                        <div class="dataset-kpi-card">
+                            <span class="kpi-num" id="kpiTotalRecords">2,592</span>
+                            <span class="kpi-label">Total Dataset Records</span>
+                            <span class="kpi-sub">96-Hour Continuous Horizon</span>
+                        </div>
+                        <div class="dataset-kpi-card">
+                            <span class="kpi-num" id="kpiStationRecords">1,152</span>
+                            <span class="kpi-label">Official Station Telemetry</span>
+                            <span class="kpi-sub">12 CPCB Ground Stations</span>
+                        </div>
+                        <div class="dataset-kpi-card">
+                            <span class="kpi-num" id="kpiUnmonitoredRecords">1,440</span>
+                            <span class="kpi-label">Downscaled Coordinates</span>
+                            <span class="kpi-sub">Unmonitored Spatial Coordinates</span>
+                        </div>
+                        <div class="dataset-kpi-card">
+                            <span class="kpi-num" id="kpiSqliteRecords">1,240+</span>
+                            <span class="kpi-label">SQLite Database Rows</span>
+                            <span class="kpi-sub">data_store/aerosense.db</span>
+                        </div>
+                    </div>
+
+                    <!-- Download & File Access Toolbar -->
+                    <div class="dataset-toolbar">
+                        <div class="download-btn-group">
+                            <a href="/api/dataset/download/delhi_aqi_training_dataset.csv" class="download-chip" download>
+                                📥 Download Full Dataset CSV (468 KB)
+                            </a>
+                            <a href="/api/dataset/download/delhi_ground_stations.csv" class="download-chip" download>
+                                📥 Download 12 Stations CSV
+                            </a>
+                            <a href="/api/dataset/download/sqlite_stations_history.csv" class="download-chip" download>
+                                📥 Download SQLite Telemetry CSV
+                            </a>
+                        </div>
+                        <div class="table-filter-group">
+                            <button class="filter-pill active" data-filter="all">All Records (2,592)</button>
+                            <button class="filter-pill" data-filter="stations">Stations Only (1,152)</button>
+                            <button class="filter-pill" data-filter="unmonitored">Unmonitored Only (1,440)</button>
+                            <input type="text" id="datasetSearchInput" class="dataset-search" placeholder="🔍 Search station name or ID...">
+                        </div>
+                    </div>
+
+                    <!-- Interactive Records Table -->
+                    <div class="dataset-table-container">
+                        <table class="dataset-table">
+                            <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th>Timestamp</th>
+                                    <th>Location / Station</th>
+                                    <th>Type</th>
+                                    <th>Lat, Lon</th>
+                                    <th>PM2.5 (µg/m³)</th>
+                                    <th>PM10 (µg/m³)</th>
+                                    <th>NO2 (µg/m³)</th>
+                                    <th>Overall AQI</th>
+                                    <th>Category</th>
+                                </tr>
+                            </thead>
+                            <tbody id="datasetTableBody">
+                                <tr><td colspan="10" style="text-align:center; padding: 20px;">Loading dataset records...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Table Pagination -->
+                    <div class="dataset-pagination">
+                        <button class="page-btn" id="prevPageBtn">← Previous</button>
+                        <span class="page-indicator" id="pageIndicator">Page 1 of 104</span>
+                        <button class="page-btn" id="nextPageBtn">Next →</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 7: V.E.T.S ARCHITECTURE -->
             <section id="architecture-view" class="tab-pane">
                 <div class="content-container">
                     <div class="page-hero">

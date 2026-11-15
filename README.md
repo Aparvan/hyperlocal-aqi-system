@@ -214,16 +214,27 @@ Open your browser and navigate to: **`http://localhost:5000`**
 | `GET` | `/api/db/history/stations` | Query historical station telemetry records stored in SQLite |
 | `GET` | `/api/db/history/simulations`| Audit log of What-If scenario simulations |
 | `GET` | `/api/db/history/routes` | Historical green commute pathfinding optimization logs |
+| `GET` | `/api/dataset/summary` | Dataset metadata, record counts, and summary statistics |
+| `GET` | `/api/dataset/records` | Paginated dataset records with filtering and search |
+| `GET` | `/api/dataset/download/<file>`| Download dataset CSV files directly |
 
 ---
 
-## 9. Spatiotemporal Database Architecture
+## 9. Spatiotemporal Database & Dataset Architecture
 
-AeroSense AI includes a thread-safe, embedded **SQLite 3** relational storage engine (`data_store/aerosense.db`) configured with **WAL (Write-Ahead Logging)** mode for zero-latency concurrent reads and writes:
-- **`stations_history`**: Historical CPCB ground station telemetry (indexed by `station_id` and `timestamp`).
+AeroSense AI includes a thread-safe, embedded **SQLite 3** relational storage engine (`data_store/aerosense.db`) configured with **WAL (Write-Ahead Logging)** mode for zero-latency concurrent reads and writes, alongside full CSV dataset exports in `data_store/`:
+- **`data_store/delhi_aqi_training_dataset.csv`**: Complete 2,592 records with all weather, spatial, and criteria pollutant labels.
+- **`data_store/delhi_ground_stations.csv`**: 12 official Delhi-NCR monitoring stations with coordinates and types.
+- **`stations_history`**: Real-time and historical CPCB ground station telemetry (indexed by `station_id` and `timestamp`).
 - **`hyperlocal_predictions`**: Downscaled model prediction snapshots across spatial grid points.
 - **`whatif_simulations`**: Audit trail of environmental policy scenarios and GRAP action plans.
 - **`green_routes`**: Commuter dose-minimization route optimization queries.
+
+### Inspecting Dataset in VS Code
+Run the dataset inspection utility:
+```bash
+python inspect_dataset.py
+```
 
 ---
 

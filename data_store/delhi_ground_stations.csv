@@ -1,0 +1,13 @@
+station_id,station_name,latitude,longitude,area_type
+DL_001,"Anand Vihar, Delhi",28.6476,77.3158,Industrial/Traffic
+DL_002,"Punjabi Bagh, Delhi",28.6683,77.1167,Residential/Commercial
+DL_003,"ITO, Delhi",28.6289,77.241,High Traffic Corridor
+DL_004,"R K Puram, Delhi",28.5632,77.1869,Urban Residential
+DL_005,"Dwarka Sector 8, Delhi",28.571,77.0719,Suburban Residential
+DL_006,"Jahangirpuri, Delhi",28.7328,77.1706,Industrial/Urban
+DL_007,"Siri Fort, Delhi",28.5504,77.2159,Institutional/Green
+DL_008,"Bawana, Delhi",28.7762,77.0511,Heavy Industrial Area
+UP_001,"Sector 62, Noida",28.6245,77.3649,IT/Commercial Corridor
+UP_002,"Vasundhara, Ghaziabad",28.6603,77.3573,Residential/Highway
+HR_001,"Vikas Sadan, Gurugram",28.4501,77.0264,Commercial Hub
+HR_002,"Sector 16A, Faridabad",28.4088,77.3178,Industrial/Urban

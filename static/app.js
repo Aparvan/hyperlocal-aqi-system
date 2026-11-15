@@ -30,10 +30,30 @@ document.addEventListener("DOMContentLoaded", () => {
         
         // Travel Mode
         travelMode: "walking",
+
+        // Station Live vs Simulated Mode
+        stationMode: "auto",
+
+        // Dataset Explorer
+        datasetPage: 1,
+        datasetFilter: "all",
+        datasetSearch: "",
+        datasetTotalPages: 1,
     };
 
     // DOM Elements
     const elements = {
+        livePillIndicator: document.getElementById("livePillIndicator"),
+        stationModeBtn: document.getElementById("stationModeBtn"),
+        kpiTotalRecords: document.getElementById("kpiTotalRecords"),
+        kpiStationRecords: document.getElementById("kpiStationRecords"),
+        kpiUnmonitoredRecords: document.getElementById("kpiUnmonitoredRecords"),
+        kpiSqliteRecords: document.getElementById("kpiSqliteRecords"),
+        datasetTableBody: document.getElementById("datasetTableBody"),
+        prevPageBtn: document.getElementById("prevPageBtn"),
+        nextPageBtn: document.getElementById("nextPageBtn"),
+        pageIndicator: document.getElementById("pageIndicator"),
+        datasetSearchInput: document.getElementById("datasetSearchInput"),
         map: document.getElementById("map"),
         windCanvas: document.getElementById("windCanvas"),
         mapLoader: document.getElementById("mapLoader"),
@@ -212,10 +232,11 @@ document.addEventListener("DOMContentLoaded", () => {
             const statusData = await statusRes.json();
             if (statusData.region) elements.weatherRegion.textContent = statusData.region.name;
 
-            const stRes = await fetch("/api/stations");
+            const stRes = await fetch(`/api/stations?mode=${state.stationMode}`);
             const stData = await stRes.json();
             state.stations = stData.stations || [];
             renderStations();
+            updateStationModeUI(stData);
 
             const gridRes = await fetch(`/api/grid?rows=22&cols=22&pollutant=${state.activeLayer}`);
             state.gridData = await gridRes.json();
@@ -302,13 +323,19 @@ document.addEventListener("DOMContentLoaded", () => {
             });
 
             const marker = L.marker([st.lat, st.lon], { icon: customIcon });
+            const isLive = Boolean(st.is_live);
+            const sourceBadge = isLive 
+                ? `<span style="font-size: 10px; color: #10b981; font-weight: 700;">🟢 LIVE CPCB/OPEN-METEO FEED</span>` 
+                : `<span style="font-size: 10px; color: #f59e0b; font-weight: 700;">🔬 ATMOSPHERIC SIMULATOR</span>`;
+
             marker.bindPopup(`
-                <div style="font-family: Inter, sans-serif; min-width: 170px;">
+                <div style="font-family: Inter, sans-serif; min-width: 180px;">
                     <strong style="font-size: 13px;">${st.station_name}</strong><br>
-                    <span style="font-size: 10px; color: #666;">Type: ${st.station_type}</span>
-                    <hr style="margin: 6px 0; border: none; border-top: 1px solid #ddd;">
+                    <span style="font-size: 10px; color: #888;">Type: ${st.station_type}</span><br>
+                    ${sourceBadge}
+                    <hr style="margin: 6px 0; border: none; border-top: 1px solid rgba(255,255,255,0.15);">
                     <div style="font-size: 11px;">
-                        <b>AQI:</b> <span style="color: ${aqiColor}; font-weight: 700;">${st.aqi}</span> (${st.prominent})<br>
+                        <b>AQI:</b> <span style="color: ${aqiColor}; font-weight: 700;">${st.aqi}</span> (${st.prominent || 'PM2.5'})<br>
                         <b>PM2.5:</b> ${st.pollutants.pm25} µg/m³<br>
                         <b>PM10:</b> ${st.pollutants.pm10} µg/m³<br>
                         <b>NO2:</b> ${st.pollutants.no2} µg/m³
@@ -793,9 +820,159 @@ document.addEventListener("DOMContentLoaded", () => {
                 if (tab.dataset.tab === "map-view" && state.map) {
                     setTimeout(() => state.map.invalidateSize(), 150);
                 }
+                if (tab.dataset.tab === "dataset-view") {
+                    loadDatasetSummary();
+                    loadDatasetRecords();
+                }
             }
         });
     });
+
+    // ==========================================================
+    // STATION MODE & DATASET EXPLORER LOGIC
+    // ==========================================================
+
+    function updateStationModeUI(stData) {
+        if (!elements.livePillIndicator || !elements.stationModeBtn) return;
+        const isLive = Boolean(stData && stData.is_live);
+        if (isLive) {
+            elements.livePillIndicator.textContent = "🟢 LIVE CPCB FEED";
+            elements.livePillIndicator.style.color = "#10b981";
+            elements.livePillIndicator.parentElement.style.borderColor = "rgba(16, 185, 129, 0.4)";
+            elements.stationModeBtn.textContent = "Mode: Live (Click for Sim)";
+        } else {
+            elements.livePillIndicator.textContent = "🔬 SIMULATED BENCHMARK";
+            elements.livePillIndicator.style.color = "#f59e0b";
+            elements.livePillIndicator.parentElement.style.borderColor = "rgba(245, 158, 11, 0.4)";
+            elements.stationModeBtn.textContent = "Mode: Sim (Click for Live)";
+        }
+    }
+
+    if (elements.stationModeBtn) {
+        elements.stationModeBtn.addEventListener("click", async () => {
+            state.stationMode = (state.stationMode === "simulated") ? "auto" : "simulated";
+            showLoader(true);
+            try {
+                const stRes = await fetch(`/api/stations?mode=${state.stationMode}`);
+                const stData = await stRes.json();
+                state.stations = stData.stations || [];
+                renderStations();
+                updateStationModeUI(stData);
+            } catch (err) {
+                console.error("Error toggling station mode:", err);
+            } finally {
+                showLoader(false);
+            }
+        });
+    }
+
+    async function loadDatasetSummary() {
+        try {
+            const res = await fetch("/api/dataset/summary");
+            const data = await res.json();
+            if (data.status === "success") {
+                if (elements.kpiTotalRecords) elements.kpiTotalRecords.textContent = Number(data.total_records).toLocaleString();
+                if (elements.kpiStationRecords) elements.kpiStationRecords.textContent = Number(data.station_records).toLocaleString();
+                if (elements.kpiUnmonitoredRecords) elements.kpiUnmonitoredRecords.textContent = Number(data.unmonitored_records).toLocaleString();
+            }
+            const dbRes = await fetch("/api/db/stats");
+            const dbData = await dbRes.json();
+            if (dbData.status === "success" && elements.kpiSqliteRecords) {
+                elements.kpiSqliteRecords.textContent = Number(dbData.database.total_records).toLocaleString() + " rows";
+            }
+        } catch (e) {
+            console.error("Error loading dataset summary:", e);
+        }
+    }
+
+    async function loadDatasetRecords() {
+        if (!elements.datasetTableBody) return;
+        elements.datasetTableBody.innerHTML = `<tr><td colspan="10" style="text-align:center; padding: 20px;">Fetching records...</td></tr>`;
+        try {
+            const url = `/api/dataset/records?page=${state.datasetPage}&page_size=25&filter=${state.datasetFilter}&search=${encodeURIComponent(state.datasetSearch)}`;
+            const res = await fetch(url);
+            const data = await res.json();
+            if (data.status !== "success" || !data.records || data.records.length === 0) {
+                elements.datasetTableBody.innerHTML = `<tr><td colspan="10" style="text-align:center; padding: 20px; color: var(--text-muted);">No records found matching filters.</td></tr>`;
+                return;
+            }
+
+            state.datasetTotalPages = data.total_pages;
+            if (elements.pageIndicator) {
+                elements.pageIndicator.textContent = `Page ${data.page} of ${data.total_pages} (${data.total_matches} records)`;
+            }
+            if (elements.prevPageBtn) elements.prevPageBtn.disabled = (data.page <= 1);
+            if (elements.nextPageBtn) elements.nextPageBtn.disabled = (data.page >= data.total_pages);
+
+            elements.datasetTableBody.innerHTML = "";
+            data.records.forEach((r, idx) => {
+                const tr = document.createElement("tr");
+                const isSt = r.is_station === "1";
+                const badgeType = isSt 
+                    ? `<span style="background: rgba(59, 130, 246, 0.15); color: #60a5fa; padding: 0.15rem 0.45rem; border-radius: 4px; font-weight: 600; font-size: 0.72rem;">CPCB Station</span>` 
+                    : `<span style="background: rgba(148, 163, 184, 0.15); color: #94a3b8; padding: 0.15rem 0.45rem; border-radius: 4px; font-size: 0.72rem;">Spatial Point</span>`;
+                const aqiVal = parseFloat(r.overall_aqi || 0);
+                const aqiColor = getAqiColor(aqiVal);
+
+                tr.innerHTML = `
+                    <td style="color: var(--text-muted);">${r.record_id || ((data.page - 1) * 25 + idx + 1)}</td>
+                    <td style="font-family: var(--font-mono, monospace); font-size: 0.75rem;">${r.timestamp ? r.timestamp.replace("T", " ").slice(0, 19) : ""}</td>
+                    <td><strong>${r.location_name || r.station_id || "Unmonitored Point"}</strong></td>
+                    <td>${badgeType}</td>
+                    <td style="font-family: var(--font-mono, monospace); font-size: 0.75rem;">${parseFloat(r.latitude).toFixed(3)}, ${parseFloat(r.longitude).toFixed(3)}</td>
+                    <td><strong style="color: ${aqiColor};">${parseFloat(r.pm25 || 0).toFixed(1)}</strong></td>
+                    <td>${parseFloat(r.pm10 || 0).toFixed(1)}</td>
+                    <td>${parseFloat(r.no2 || 0).toFixed(1)}</td>
+                    <td><span style="background: ${aqiColor}22; color: ${aqiColor}; padding: 0.2rem 0.5rem; border-radius: 4px; font-weight: 700;">${Math.round(aqiVal)}</span></td>
+                    <td>${r.aqi_category || "Moderate"}</td>
+                `;
+                elements.datasetTableBody.appendChild(tr);
+            });
+        } catch (err) {
+            console.error("Error loading dataset records:", err);
+            elements.datasetTableBody.innerHTML = `<tr><td colspan="10" style="text-align:center; padding: 20px; color: #ef4444;">Failed to load records.</td></tr>`;
+        }
+    }
+
+    if (elements.prevPageBtn) {
+        elements.prevPageBtn.addEventListener("click", () => {
+            if (state.datasetPage > 1) {
+                state.datasetPage--;
+                loadDatasetRecords();
+            }
+        });
+    }
+
+    if (elements.nextPageBtn) {
+        elements.nextPageBtn.addEventListener("click", () => {
+            if (state.datasetPage < state.datasetTotalPages) {
+                state.datasetPage++;
+                loadDatasetRecords();
+            }
+        });
+    }
+
+    document.querySelectorAll(".filter-pill").forEach(btn => {
+        btn.addEventListener("click", () => {
+            document.querySelectorAll(".filter-pill").forEach(b => b.classList.remove("active"));
+            btn.classList.add("active");
+            state.datasetFilter = btn.dataset.filter;
+            state.datasetPage = 1;
+            loadDatasetRecords();
+        });
+    });
+
+    if (elements.datasetSearchInput) {
+        let searchTimer = null;
+        elements.datasetSearchInput.addEventListener("input", (e) => {
+            clearTimeout(searchTimer);
+            searchTimer = setTimeout(() => {
+                state.datasetSearch = e.target.value;
+                state.datasetPage = 1;
+                loadDatasetRecords();
+            }, 300);
+        });
+    }
 
     function round(val, dec) {
         return Number(Math.round(val + 'e' + dec) + 'e-' + dec);

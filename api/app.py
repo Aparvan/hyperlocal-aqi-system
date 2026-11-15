@@ -18,6 +18,7 @@ Provides RESTful endpoints for:
 import sys
 from pathlib import Path
 import json
+import csv
 import datetime
 import numpy as np
 
@@ -25,7 +26,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from flask import Flask, request, jsonify, send_from_directory
-from config import DEFAULT_REGION, MODELS_DIR, AQI_CATEGORIES, GROUND_STATIONS, RESOURCE_DIR
+from config import DEFAULT_REGION, MODELS_DIR, DATA_DIR, DB_PATH, AQI_CATEGORIES, GROUND_STATIONS, RESOURCE_DIR
 from services.grid_engine import HyperlocalGridEngine
 from services.hotspot_detector import HotspotDetector
 from services.advisor_agent import AgenticEnvironmentalAdvisor
@@ -86,13 +87,19 @@ def get_status():
 @app.route("/api/stations", methods=["GET"])
 def get_stations():
     """List of all official ground monitoring stations and live observations."""
+    mode = request.args.get("mode", "auto").lower() # 'auto', 'live', or 'simulated'
     try:
-        stations = grid_engine.station_fetcher.fetch_all_stations()
+        stations = grid_engine.station_fetcher.fetch_all_stations(mode=mode)
         db_manager.log_station_readings(stations)
+        is_live = bool(stations and stations[0].get("is_live"))
+        data_source = stations[0].get("source", "UNKNOWN") if stations else "UNKNOWN"
         return jsonify({
             "status": "success",
             "count": len(stations),
             "timestamp": datetime.datetime.now().isoformat(),
+            "mode": mode,
+            "is_live": is_live,
+            "data_source": data_source,
             "stations": stations,
         })
     except Exception as e:
@@ -443,6 +450,134 @@ def get_db_routes_history():
         })
     except Exception as e:
         return jsonify({"status": "error", "message": str(e)}), 500
+
+
+# ==========================================================
+# DATASET EXPLORER & CSV EXPORT ENDPOINTS
+# ==========================================================
+
+@app.route("/api/dataset/summary", methods=["GET"])
+def get_dataset_summary():
+    """Return complete dataset overview, statistics, and storage files."""
+    csv_file = DATA_DIR / "delhi_aqi_training_dataset.csv"
+    if not csv_file.exists():
+        return jsonify({"status": "error", "message": "Dataset CSV not generated"}), 404
+
+    try:
+        rows = []
+        with open(csv_file, "r", encoding="utf-8") as f:
+            reader = csv.DictReader(f)
+            for r in reader:
+                rows.append(r)
+
+        total = len(rows)
+        stations = [r for r in rows if r["is_station"] == "1"]
+        unmonitored = [r for r in rows if r["is_station"] == "0"]
+
+        pm25_vals = [float(r["pm25"]) for r in rows if r["pm25"]]
+        aqi_vals = [float(r["overall_aqi"]) for r in rows if r["overall_aqi"]]
+
+        return jsonify({
+            "status": "success",
+            "total_records": total,
+            "station_records": len(stations),
+            "unmonitored_records": len(unmonitored),
+            "date_range": {
+                "start": rows[0]["timestamp"] if rows else "",
+                "end": rows[-1]["timestamp"] if rows else "",
+            },
+            "stats": {
+                "pm25_mean": round(sum(pm25_vals) / len(pm25_vals), 1) if pm25_vals else 0,
+                "pm25_min": min(pm25_vals) if pm25_vals else 0,
+                "pm25_max": max(pm25_vals) if pm25_vals else 0,
+                "aqi_mean": round(sum(aqi_vals) / len(aqi_vals), 1) if aqi_vals else 0,
+                "aqi_min": min(aqi_vals) if aqi_vals else 0,
+                "aqi_max": max(aqi_vals) if aqi_vals else 0,
+            },
+            "files": {
+                "training_csv": "data_store/delhi_aqi_training_dataset.csv",
+                "stations_csv": "data_store/delhi_ground_stations.csv",
+                "sqlite_db": "data_store/aerosense.db",
+            }
+        })
+    except Exception as e:
+        return jsonify({"status": "error", "message": str(e)}), 500
+
+
+@app.route("/api/dataset/records", methods=["GET"])
+def get_dataset_records():
+    """
+    Return paginated dataset records for the visual table in the frontend dashboard.
+    Query params:
+        page: int (default 1)
+        page_size: int (default 25, max 100)
+        filter: 'all' | 'stations' | 'unmonitored'
+        search: string (search in location_name or station_id)
+    """
+    csv_file = DATA_DIR / "delhi_aqi_training_dataset.csv"
+    if not csv_file.exists():
+        return jsonify({"status": "error", "message": "Dataset CSV not found"}), 404
+
+    try:
+        page = max(1, int(request.args.get("page", 1)))
+        page_size = min(100, max(5, int(request.args.get("page_size", 25))))
+        filter_mode = request.args.get("filter", "all").lower()
+        search = request.args.get("search", "").lower().strip()
+
+        rows = []
+        with open(csv_file, "r", encoding="utf-8") as f:
+            reader = csv.DictReader(f)
+            for r in reader:
+                # Apply filter
+                if filter_mode == "stations" and r["is_station"] != "1":
+                    continue
+                if filter_mode == "unmonitored" and r["is_station"] != "0":
+                    continue
+                # Apply search
+                if search:
+                    loc = r.get("location_name", "").lower()
+                    st = r.get("station_id", "").lower()
+                    if search not in loc and search not in st:
+                        continue
+                rows.append(r)
+
+        total_matches = len(rows)
+        start_idx = (page - 1) * page_size
+        end_idx = start_idx + page_size
+        page_records = rows[start_idx:end_idx]
+
+        return jsonify({
+            "status": "success",
+            "page": page,
+            "page_size": page_size,
+            "total_matches": total_matches,
+            "total_pages": max(1, (total_matches + page_size - 1) // page_size),
+            "records": page_records,
+        })
+    except Exception as e:
+        return jsonify({"status": "error", "message": str(e)}), 500
+
+
+@app.route("/api/dataset/download/<filename>", methods=["GET"])
+def download_dataset_file(filename: str):
+    """Serve CSV and JSON dataset files as download attachments."""
+    allowed_files = {
+        "delhi_aqi_training_dataset.csv",
+        "delhi_ground_stations.csv",
+        "sqlite_stations_history.csv",
+        "sqlite_hyperlocal_predictions.csv",
+        "sqlite_whatif_simulations.csv",
+        "sqlite_green_routes.csv",
+        "training_dataset_pretty.json",
+    }
+    if filename not in allowed_files:
+        return jsonify({"status": "error", "message": f"File '{filename}' not accessible."}), 400
+
+    target = DATA_DIR / filename
+    if not target.exists():
+        return jsonify({"status": "error", "message": f"File '{filename}' does not exist on server."}), 404
+
+    return send_from_directory(directory=str(DATA_DIR), path=filename, as_attachment=True)
 
 
 if __name__ == "__main__":
