@@ -1,16 +1,12 @@
 # Hyperlocal Air Quality Prediction & Mapping System
-# Compatible with Python 3.10 - 3.14+
+# Compatible with Python 3.10 - 3.14+ and Cloud Hosting (Render / Gunicorn)
 torch>=2.0.0
-torchvision>=0.15.0
 numpy>=1.24.0
-scipy>=1.10.0
 flask>=3.0.0
 requests>=2.31.0
-matplotlib>=3.7.0
-pillow>=10.0.0
-pydantic>=2.0.0
-python-dateutil>=2.8.2
+gunicorn>=21.2.0; sys_platform != "win32"
 
-# Optional: Native desktop window & Windows .exe packaging (used by desktop_app.py / build_exe.bat)
+# Optional: Offline icon builder & desktop .exe packaging (desktop_app.py / build_exe.bat)
+# pillow>=10.0.0
 # pywebview>=5.0
 # pyinstaller>=6.0

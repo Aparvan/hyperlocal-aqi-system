@@ -15,6 +15,7 @@ Provides RESTful endpoints for:
 - Serves interactive geospatial dashboard frontend
 """
 
+import os
 import sys
 from pathlib import Path
 import json
@@ -592,5 +593,6 @@ if __name__ == "__main__":
             sys.stderr = log_file
     except Exception:
         pass
-    print(f"Starting Hyperlocal AQI Prediction & Mapping System on http://127.0.0.1:5000")
-    app.run(host="0.0.0.0", port=5000, debug=False, threaded=True)
+    port = int(os.environ.get("PORT", 5000))
+    print(f"Starting Hyperlocal AQI Prediction & Mapping System on http://127.0.0.1:{port}")
+    app.run(host="0.0.0.0", port=port, debug=False, threaded=True)
