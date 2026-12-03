@@ -687,11 +687,11 @@ input:checked + .slider:before { transform: translateX(18px); }
 .dataset-table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 0.82rem;
+    font-size: 0.76rem;
 }
 
 .dataset-table th, .dataset-table td {
-    padding: 0.7rem 0.9rem;
+    padding: 0.55rem 0.55rem;
     text-align: left;
     border-bottom: 1px solid var(--border-color);
     white-space: nowrap;
@@ -701,7 +701,7 @@ input:checked + .slider:before { transform: translateX(18px); }
     background: rgba(255, 255, 255, 0.03);
     color: var(--text-muted);
     font-weight: 600;
-    font-size: 0.75rem;
+    font-size: 0.7rem;
     text-transform: uppercase;
 }
 
