@@ -13,7 +13,7 @@ document.addEventListener("DOMContentLoaded", () => {
         routeLayerGroup: null,
         inspectorMarker: null,
         activeLayer: "aqi",
-        gridOpacity: 0.7,
+        gridOpacity: 0.52,
         showStations: true,
         showWind: true,
         inspectedPoint: { lat: 28.6139, lon: 77.2090 },
@@ -238,11 +238,12 @@ document.addEventListener("DOMContentLoaded", () => {
             renderStations();
             updateStationModeUI(stData);
 
-            const gridRes = await fetch(`/api/grid?rows=22&cols=22&pollutant=${state.activeLayer}`);
+            const gridRes = await fetch(`/api/grid?rows=24&cols=24&pollutant=${state.activeLayer}`);
             state.gridData = await gridRes.json();
             state.weather = state.gridData.weather;
             renderWeatherBar(state.weather);
             renderGrid();
+            showLoader(false);
 
             const hsRes = await fetch("/api/hotspots");
             const hsData = await hsRes.json();
@@ -266,37 +267,87 @@ document.addEventListener("DOMContentLoaded", () => {
         elements.weatherBLH.textContent = `${w.boundary_layer_height_m} m`;
     }
 
-    // 4. Render Grid Polygons
+    // 4. Render Smooth Bilinear Heatmap Surface + Interactive Click/Tooltip Cells
     function renderGrid(overrideCells = null) {
         state.gridLayerGroup.clearLayers();
         const cells = overrideCells || (state.gridData ? state.gridData.cells : []);
-        if (!cells) return;
+        if (!cells || cells.length === 0) return;
 
+        // Determine grid dimensions & overall bounding box
+        let maxI = 0, maxJ = 0;
+        let south = Infinity, west = Infinity, north = -Infinity, east = -Infinity;
         cells.forEach(cell => {
-            const val = state.activeLayer === "aqi" ? cell.aqi : cell[state.activeLayer];
-            const color = getPollutantColor(state.activeLayer, val);
+            if (typeof cell.grid_i === "number" && cell.grid_i > maxI) maxI = cell.grid_i;
+            if (typeof cell.grid_j === "number" && cell.grid_j > maxJ) maxJ = cell.grid_j;
+            if (cell.bounds) {
+                south = Math.min(south, cell.bounds[0][0]);
+                west  = Math.min(west, cell.bounds[0][1]);
+                north = Math.max(north, cell.bounds[1][0]);
+                east  = Math.max(east, cell.bounds[1][1]);
+            }
+        });
 
-            const polygon = L.rectangle(cell.bounds, {
-                color: color,
-                weight: 0.5,
-                fillColor: color,
-                fillOpacity: state.gridOpacity,
+        const rows = maxI + 1;
+        const cols = maxJ + 1;
+
+        // Paint discrete grid onto an offscreen canvas, then bilinearly smooth it for a clean GIS plume look
+        if (isFinite(south) && rows > 1 && cols > 1) {
+            const rawCanvas = document.createElement("canvas");
+            rawCanvas.width = cols;
+            rawCanvas.height = rows;
+            const rawCtx = rawCanvas.getContext("2d");
+
+            cells.forEach(cell => {
+                const val = state.activeLayer === "aqi" ? cell.aqi : (cell[state.activeLayer] ?? cell.aqi);
+                const color = getPollutantColor(state.activeLayer, val);
+                const x = cell.grid_j ?? 0;
+                const y = (rows - 1) - (cell.grid_i ?? 0); // Flip Y so row 0 (min_lat) sits at bottom
+                rawCtx.fillStyle = color;
+                rawCtx.fillRect(x, y, 1, 1);
             });
 
-            polygon.bindTooltip(`
+            const smoothCanvas = document.createElement("canvas");
+            smoothCanvas.width = cols * 12;
+            smoothCanvas.height = rows * 12;
+            const smoothCtx = smoothCanvas.getContext("2d");
+            smoothCtx.imageSmoothingEnabled = true;
+            smoothCtx.imageSmoothingQuality = "high";
+            smoothCtx.drawImage(rawCanvas, 0, 0, smoothCanvas.width, smoothCanvas.height);
+
+            const overlay = L.imageOverlay(
+                smoothCanvas.toDataURL(),
+                [[south, west], [north, east]],
+                { opacity: state.gridOpacity, interactive: false }
+            );
+            state.gridLayerGroup.addLayer(overlay);
+        }
+
+        // Transparent, borderless interactive cell regions for hover tooltips & click-to-inspect
+        cells.forEach(cell => {
+            if (!cell.bounds) return;
+            const cLat = cell.center_lat ?? cell.lat;
+            const cLon = cell.center_lon ?? cell.lon;
+
+            const hitbox = L.rectangle(cell.bounds, {
+                stroke: false,
+                fillColor: "#000000",
+                fillOpacity: 0.0,
+            });
+
+            hitbox.bindTooltip(`
                 <div style="font-family: Inter, sans-serif; font-size: 11px;">
-                    <strong>Hyperlocal Cell (${cell.center_lat}, ${cell.center_lon})</strong><br>
-                    AQI: <b>${cell.aqi}</b> (${cell.prominent})<br>
-                    PM2.5: ${cell.pm25} µg/m³ | NO2: ${cell.no2} µg/m³
+                    <strong>Hyperlocal Cell (${cLat}, ${cLon})</strong><br>
+                    AQI: <b>${cell.aqi}</b> (${cell.prominent || 'pm25'})<br>
+                    PM2.5: ${cell.pm25} µg/m³ | NO2: ${cell.no2 ?? '--'} µg/m³
                 </div>
             `, { sticky: true, opacity: 0.95 });
 
-            polygon.on("click", (e) => {
+            hitbox.on("click", (e) => {
                 L.DomEvent.stopPropagation(e);
-                inspectLocation(cell.center_lat, cell.center_lon);
+                inspectLocation(cLat, cLon);
             });
 
-            state.gridLayerGroup.addLayer(polygon);
+            state.gridLayerGroup.addLayer(hitbox);
         });
     }
 
@@ -836,15 +887,15 @@ document.addEventListener("DOMContentLoaded", () => {
         if (!elements.livePillIndicator || !elements.stationModeBtn) return;
         const isLive = Boolean(stData && stData.is_live);
         if (isLive) {
-            elements.livePillIndicator.textContent = "🟢 LIVE CPCB FEED";
+            elements.livePillIndicator.textContent = "🟢 LIVE CPCB";
             elements.livePillIndicator.style.color = "#10b981";
             elements.livePillIndicator.parentElement.style.borderColor = "rgba(16, 185, 129, 0.4)";
-            elements.stationModeBtn.textContent = "Mode: Live (Click for Sim)";
+            elements.stationModeBtn.textContent = "Mode: Live";
         } else {
-            elements.livePillIndicator.textContent = "🔬 SIMULATED BENCHMARK";
+            elements.livePillIndicator.textContent = "🔬 SIM MODE";
             elements.livePillIndicator.style.color = "#f59e0b";
             elements.livePillIndicator.parentElement.style.borderColor = "rgba(245, 158, 11, 0.4)";
-            elements.stationModeBtn.textContent = "Mode: Sim (Click for Live)";
+            elements.stationModeBtn.textContent = "Mode: Sim";
         }
     }
 
