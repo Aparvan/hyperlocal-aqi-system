@@ -60,15 +60,42 @@ def inspect():
         tag = " [★ SPATIAL HOLDOUT VALIDATION]" if is_holdout else " [TRAIN]"
         print(f"    • {name:48} : {cnt} records{tag}")
 
-    # Spatial Holdout Split
+    # Spatial Holdout Split (matches models/train_eval.py spatial-zone assignment)
+    import math
+    from config import GROUND_STATIONS
+
     holdout_ids = {"DL_005", "UP_001", "DL_008"}
-    val_records = [r for r in rows if r["station_id"] in holdout_ids]
-    train_records = [r for r in rows if r["station_id"] not in holdout_ids]
+
+    def nearest_station_id(lat_val: float, lon_val: float) -> str:
+        min_d = float("inf")
+        best_id = ""
+        for st in GROUND_STATIONS:
+            dlat = math.radians(st["lat"] - lat_val)
+            dlon = math.radians(st["lon"] - lon_val)
+            a = math.sin(dlat / 2) ** 2 + math.cos(math.radians(lat_val)) * math.cos(math.radians(st["lat"])) * math.sin(dlon / 2) ** 2
+            d = 6371.0 * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+            if d < min_d:
+                min_d = d
+                best_id = st["id"]
+        return best_id
+
+    val_records = []
+    train_records = []
+    for r in rows:
+        near_id = nearest_station_id(float(r["latitude"]), float(r["longitude"]))
+        if near_id in holdout_ids:
+            val_records.append(r)
+        else:
+            train_records.append(r)
+
+    val_station_only = sum(1 for r in val_records if r["is_station"] == "1")
+    val_unmonitored_only = len(val_records) - val_station_only
 
     print(f"\n[4] Strict Spatial Holdout Cross-Validation Split:")
-    print(f"    • Training Records   : {len(train_records)} (Training Stations: Anand Vihar, Punjabi Bagh, ITO, etc.)")
-    print(f"    • Validation Records : {len(val_records)} (Held-out Unseen Stations: Dwarka, Noida Sec 62, Bawana)")
-    print(f"    • Spatial Leakage    : 0.0% (Validation coordinates never query their own station reading)")
+    print(f"    • Training Records   : {len(train_records)} (Training Stations & their surrounding zones)")
+    print(f"    • Validation Records : {len(val_records)} ({val_station_only} holdout station hrs + {val_unmonitored_only} unmonitored zone pts)")
+    print(f"    • Held-Out Zones     : Dwarka Sector 8 (DL_005), Sector 62 Noida (UP_001), Bawana (DL_008)")
+    print(f"    • Spatial Leakage    : Constrained nearest-station lookup (training stations pool only)")
 
     # Pollutant Statistics
     pm25_vals = [float(r["pm25"]) for r in rows if r["pm25"]]
