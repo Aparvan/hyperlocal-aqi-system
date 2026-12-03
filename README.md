@@ -215,7 +215,10 @@ python -m unittest discover tests
 python models/train_eval.py
 ```
 
-### Launching the Interactive Web Dashboard
+### Live Cloud Deployment (Render)
+- **Live Web Application:** **[https://aerosense-aqi-fpoz.onrender.com](https://aerosense-aqi-fpoz.onrender.com)**
+
+### Launching the Interactive Web Dashboard Locally
 ```bash
 python api/app.py
 ```
