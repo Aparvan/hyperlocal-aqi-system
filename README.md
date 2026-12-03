@@ -12,16 +12,16 @@
 
 Official Air Quality Index (AQI) monitoring stations are capital-intensive and sparse. In major metropolitan areas (such as Delhi-NCR), only a dozen official continuous monitoring stations exist to represent an area of over 1,500 km². However, ground-level air pollution exhibits extreme spatial and temporal heterogeneity due to localized vehicular corridors, industrial clusters, urban topography, and meteorological inversion trapping.
 
-**AeroSense AI** is a cutting-edge multimodal GeoAI and multi-agent platform that bridges the scale gap by downscaling coarse satellite observations (AOD) and sparse station measurements into high-resolution (~250m–500m) continuous ground-level pollution estimates.
+**AeroSense AI** is a multimodal GeoAI prototype that bridges the scale gap by downscaling coarse spatial features (AOD proxy, land-use, road density, elevation) and sparse station measurements into continuous ~2 km (`24×24` grid) ground-level pollution estimates across Delhi-NCR.
 
-The advanced platform features:
-- **Spatio-Temporal Graph Attention Networks (ST-GAT)**: Dynamic wind-directed adjacency graph modeling how plumes physically propagate across the urban network.
-- **Physics-Informed Neural Network (PINN) Loss**: Penalizes non-physical artifacts by enforcing the 2D Advection-Diffusion Partial Differential Equation.
-- **Tri-Agent Collaborative War Room (2026 Trend Booster)**: Multi-agent council (`DiagnosticAgent`, `SimulationAgent`, `PolicyOrchestratorAgent`) orchestrating real-time Graded Response Action Plan (GRAP I-IV) directives.
-- **Interactive What-If Scenario Sandbox**: Live parameter sliders (traffic volume -50% to +50%, wind speed, boundary layer height, industrial curbs) recalculating spatial fields in real time.
-- **Cleanest Route / Green Path Optimizer**: Dijkstra/A* pathfinding that minimizes cumulative inhaled toxic particulate dose (\(\mu g\)) for commuters, pedestrians, and cyclists.
-- **24-Hour Diurnal Time-Lapse Dispersion Player**: Interactive hourly scrubbing from dawn inversion trapping to afternoon ventilation.
-- **Animated Wind Streamline Vector Overlay**: Real-time canvas particle streamlines indicating active plume dispersion trajectories.
+The platform features:
+- **Multimodal Deep Learning + PINN Loss**: Fuses a 2D Spatial CNN, Bi-LSTM with temporal attention, and Tabular MLP via Cross-Modal Multi-Head Attention, regularized by a 2D Advection-Diffusion Physics-Informed Neural Network (`PINN`) loss over predicted `5×5` dispersion patches.
+- **Spatio-Temporal Graph Attention Module (`ST-GAT`)**: Implemented and verified in `models/st_gat.py` (unit-tested experimental module; not yet wired into `train_eval.py`).
+- **Rule-Based Tri-Agent Policy War Room**: Three deterministic diagnostic/simulation/policy Python classes (`DiagnosticAgent`, `SimulationAgent`, `PolicyOrchestratorAgent`) suggesting CAQM Graded Response Action Plan (GRAP I-IV) advisories.
+- **Interactive What-If Scenario Sandbox**: Rule-based parameter sliders (traffic volume -50% to +50%, wind speed/direction, boundary layer height, industrial curbs) recalculating spatial fields in real time.
+- **Cleanest Route / Green Path Optimizer**: Dijkstra pathfinding over a `20×20` spatial grid minimizing cumulative inhaled toxic particulate dose ($\mu g$) for pedestrians and cyclists.
+- **24-Hour Diurnal Time-Lapse Dispersion Player**: Interactive hourly scrubbing showing diurnal inversion trapping and ventilation patterns.
+- **Live Telemetry & Dataset Explorer**: Live Open-Meteo Delhi station feeds (`LIVE_OPEN_METEO_CPCB`) with atmospheric simulator fallback, embedded SQLite 3 database (`aerosense.db`), and a searchable 2,592-row CSV Dataset Explorer.
 
 ---
 
@@ -29,7 +29,7 @@ The advanced platform features:
 
 | V.E.T.S Pillar | Project Implementation Details |
 | :--- | :--- |
-| **V — Viability** | Ingests data from public monitoring networks (CPCB/OpenAQ), Open-Meteo weather APIs, and Sentinel-5P satellite observations. Built with Python 3, PyTorch, SciPy, and Flask. Includes an offline physical atmospheric simulator to guarantee 100% test reproducibility and zero paid API lock-in. Modularized into a 16-week semester plan. |
+| **V — Viability** | Designed around public monitoring registries (CPCB/OpenAQ coordinates), live Open-Meteo weather/air-quality APIs, and Sentinel-5P AOD proxies. Built with Python 3, PyTorch, NumPy, SQLite 3, and Flask. Includes an offline physical atmospheric simulator to guarantee 100% test reproducibility and zero paid API lock-in. |
 | **E — Engineering Depth** | Solves the complex spatial-temporal downscaling problem using a **Multimodal Deep Learning Architecture**: 2D-CNN for spatial raster context, Bi-LSTM with temporal attention for 24-hour meteorological sequences, and dense tabular projections, fused via **Cross-Modal Multi-Head Attention**. Evaluated against IDW and tree baseline models. |
 | **T — Trend Alignment (2026 Edge Booster)** | Implements **GeoAI**, **Explainable AI (XAI)** using autograd feature attribution to explain *why* pollution spikes occur (e.g. boundary layer inversion vs. traffic surge), and an **Agentic Environmental Advisor** capable of multi-step diagnostic reasoning and what-if simulation. |
 | **S — Social & Industrial Impact** | Empowers citizens with hyperlocal neighborhood-level exposure awareness (e.g., whether it is safe for asthmatics to jog in a specific block) and provides municipal authorities with automated hotspot cluster detection and Graded Response Action Plan (GRAP) interventions. |
@@ -127,43 +127,68 @@ Attributions are grouped into physical factors: Boundary Layer Trapping, Vehicul
 
 ```
 hyperlocal-aqi-system/
-├── config.py                      # Geographic bbox, pollutants, neural hyperparams
-├── requirements.txt               # Dependencies
-├── README.md                      # Documentation
+├── config.py                      # Geographic bbox, 12 CPCB station coords, AQI breakpoints, paths
+├── inspect_dataset.py             # CLI dataset audit & spatial holdout split verifier
+├── requirements.txt               # Python & Render cloud dependencies
+├── render.yaml                    # Render Blueprint deployment config (CPU PyTorch + Gunicorn)
+├── Procfile                       # Cloud WSGI process entrypoint
+├── README.md                      # Project documentation
 │
 ├── data/                          # Data Ingestion & Preprocessing
-│   ├── generator.py               # Atmospheric physics simulation & dataset generator
-│   ├── weather_fetcher.py         # Open-Meteo & weather caching
-│   ├── station_fetcher.py         # Ground station fetcher & nearest query
-│   ├── satellite_fetcher.py       # Sentinel-5P AOD raster & spatial patch extractor
-│   └── preprocessor.py            # Spatial-temporal alignment & PyTorch Dataset
+│   ├── generator.py               # Atmospheric physics simulator & 2,592-record dataset generator
+│   ├── weather_fetcher.py         # Open-Meteo live weather & caching (with simulator fallback)
+│   ├── station_fetcher.py         # Live Open-Meteo station feed, simulator fallback & pool lookup
+│   ├── satellite_fetcher.py       # Spatial AOD & geo-raster patch extractor (4x5x5)
+│   └── preprocessor.py            # Leak-free spatial-temporal alignment & PyTorch Dataset
 │
-├── models/                        # AI & Deep Learning Models
-│   ├── baselines.py               # IDW, Nearest Station, and Tabular MLP
-│   ├── spatial_cnn.py             # 2D Convolutional neural network
-│   ├── temporal_lstm.py           # Bi-LSTM with temporal attention pooling
-│   ├── multimodal_fusion.py       # Multi-branch cross-attention fusion architecture
-│   ├── xai_engine.py              # Gradient-based feature attribution engine
-│   └── train_eval.py              # Training loop & benchmark evaluation
+├── data_store/                    # Persistent Datasets & Embedded SQLite Database
+│   ├── aerosense.db               # SQLite 3 database (WAL mode, 4 indexed audit tables)
+│   ├── delhi_aqi_training_dataset.csv  # Full 2,592 training/validation records in CSV
+│   ├── delhi_ground_stations.csv  # 12 Delhi-NCR monitoring station coordinates & types
+│   ├── training_dataset.json      # Raw JSON dataset (2,592 records)
+│   └── sqlite_*.csv               # CSV exports of SQLite tables
 │
-├── services/                      # Analytics & Reasoning Services
-│   ├── grid_engine.py             # Continuous dense downscaling & point prediction
-│   ├── hotspot_detector.py        # 8-connected component spatial clustering
-│   └── advisor_agent.py           # 2026 Trend Booster: Agentic Environmental Advisor
+├── models/                        # AI, Physics & Baseline Modules
+│   ├── baselines.py               # Nearest Station, IDW, and Tabular MLP baselines
+│   ├── spatial_cnn.py             # 2D Convolutional branch (4x5x5 -> 32-d)
+│   ├── temporal_lstm.py           # Bi-LSTM with temporal attention pooling (24x8 -> 32-d)
+│   ├── multimodal_fusion.py       # Cross-Modal Multi-Head Attention + dispersion head
+│   ├── pinn_loss.py               # 2D Advection-Diffusion Physics-Informed loss
+│   ├── st_gat.py                  # Spatio-Temporal Graph Attention (experimental, unit-tested)
+│   ├── xai_engine.py              # Grad×Input feature attribution engine
+│   └── train_eval.py              # Leak-free spatial holdout training & benchmark script
+│
+├── saved_models/                  # Trained Model Weights & Holdout Metrics
+│   ├── multimodal_model.pt        # Trained PyTorch MultimodalFusionNetwork checkpoint
+│   └── benchmarks.json            # Comparative metrics across all 4 models (802 holdout records)
+│
+├── services/                      # Analytics, Persistence & Decision Services
+│   ├── db_manager.py              # Thread-safe SQLite 3 persistence & audit manager
+│   ├── grid_engine.py             # 24x24 grid batch inference & point prediction
+│   ├── hotspot_detector.py        # 8-connected BFS hotspot spatial clustering
+│   ├── scenario_simulator.py      # Rule-based What-If intervention simulator
+│   ├── route_optimizer.py         # 20x20 grid Dijkstra inhaled-dose route optimizer
+│   ├── advisor_agent.py           # Rule-based environmental Q&A advisor
+│   └── multi_agent_war_room.py    # Deterministic 3-agent GRAP I-IV advisory council
 │
 ├── api/                           # Backend Application
-│   └── app.py                     # Flask REST API endpoints & static file server
+│   └── app.py                     # Flask REST API endpoints & static dashboard server
 │
-├── static/                        # Frontend UI
-│   ├── index.html                 # Interactive Leaflet web dashboard
+├── static/                        # Frontend UI (7-Tab Dashboard)
+│   ├── index.html                 # Interactive Leaflet & Dataset Explorer dashboard
 │   ├── styles.css                 # Modern dark glassmorphism styling
-│   └── app.js                     # Leaflet GIS, click-to-inspect, XAI charts, advisor chat
+│   └── app.js                     # Map, XAI charts, What-If, Route, War Room, Dataset Explorer
 │
-└── tests/                         # Comprehensive Test Suite
+├── tools/                         # Utility Scripts
+│   └── export_csv_datasets.py     # Exports JSON & SQLite tables into CSVs inside data_store/
+│
+└── tests/                         # Automated Test Suite (37 Tests Passing)
     ├── test_data_pipeline.py      # Simulation & tensor alignment tests
-    ├── test_models.py             # Model forward pass & XAI tests
-    ├── test_services.py           # Grid engine & hotspot detector tests
-    └── test_api.py                # REST API integration tests
+    ├── test_models.py             # Model forward pass, PINN, ST-GAT & XAI tests
+    ├── test_services.py           # Grid engine, hotspot detector & advisor tests
+    ├── test_advanced.py           # Scenario simulator, route optimizer & war room tests
+    ├── test_database.py           # SQLite persistence & audit logging tests
+    └── test_api.py                # REST API & DB endpoint integration tests
 ```
 
 ---
